@@ -15,7 +15,7 @@
         [7] Neustart via wpeutil reboot (10-Sekunden-Countdown)
     Status pro Gerät: <Stick>\Logs\<ServiceTag>\state\*.done (Flag-Namen wie im Original).
 .NOTES
-    HEPHAISTOS v1.3.2 - portiert aus USB_ScriptTool Rev05 (START-ONBOARDING.cmd +
+    HEPHAISTOS v1.3.3 - portiert aus USB_ScriptTool Rev05 (START-ONBOARDING.cmd +
     SLG-Onboarding.ps1). PowerShell 5.1. UTF-8 mit BOM (Pflicht für PS 5.1 + Umlaute).
     Bugfix (Handoff 7.1): step2_osinstall.started wird ERST unmittelbar vor
     Start-OSDCloud geschrieben - nicht schon bei der Menüauswahl wie im alten
@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 
 # --- HEPHAISTOS Lib-Bootstrap (identisch in allen Entry-Scripts) ---
-$Script:HephVersion = '1.3.2'
+$Script:HephVersion = '1.3.3'
 $Script:HephRawBase = 'https://raw.githubusercontent.com/Himerys/HEPHAISTOS/main'
 
 # ============================================================ Tastatur-Layout (v1.3.0)
@@ -354,6 +354,33 @@ try {
 
 $osName = [string]$cfg.OS.OSName
 
+# ============================================================ OS-Build-Pin (v1.3.3)
+# Steht in deploy.json ein OS.Pin, installiert HEPHAISTOS GENAU diesen Build aus
+# den hinterlegten ESD-URLs - unabhängig vom Katalog des OSD-Moduls auf dem Stick.
+# Ohne Pin bestimmt das OSD-Modul den Build (neueres Modul = neuerer Build).
+# Den Build hebt nur der Admin an: OSBuild + Images in deploy.json ändern.
+$osPin      = $null
+$osPinBuild = $null
+if ($cfg.OS.Pin -and $cfg.OS.Pin.OSBuild) {
+    $osPin      = $cfg.OS.Pin
+    $osPinBuild = [string]$osPin.OSBuild
+    $pinMissing = @()
+    foreach ($lp in $cfg.Languages.PSObject.Properties) {
+        $lg  = [string]$lp.Value.OSLanguage
+        $img = $null
+        if ($osPin.Images) { $img = $osPin.Images.$lg }
+        if (-not $img -or -not $img.Url -or -not $img.FileName -or ([string]$img.FileName -notlike ($osPinBuild + '.*'))) { $pinMissing += $lg }
+    }
+    if ($pinMissing.Count -gt 0) {
+        Write-HephErr ('deploy.json: OS.Pin {0} ist unvollständig (fehlt/passt nicht für: {1}).' -f $osPinBuild, ($pinMissing -join ', '))
+        Write-HephErr 'Jede Sprache braucht FileName + Url des gepinnten Builds - Abbruch, es wurde nichts verändert.'
+        if (Confirm-Choice 'Gerät jetzt neu starten?') { Invoke-HephReboot -ExitCode 1 }
+        try { Stop-Transcript | Out-Null } catch { }
+        exit 1
+    }
+    Write-HephOk ('OS-Build fest gepinnt: {0} ({1})' -f $osPinBuild, $osName)
+}
+
 # ============================================================ Preflight-Wiederanlauf (v1.3.0)
 # Nach der automatischen RAID->AHCI-Umstellung bootet der Stick erneut - bisher
 # musste der Techniker Name/Sprache/Tag/LOESCHEN komplett neu eingeben. Lauf 1
@@ -427,7 +454,10 @@ if (-not (Get-Command -Name Start-OSDCloud -ErrorAction SilentlyContinue)) {
 }
 
 # --- Soft-Check (Handoff 4.2): konfigurierter OS-Name gegen die OSD-Modulliste ---
-if (Get-Command -Name Get-OSDCloudOperatingSystems -ErrorAction SilentlyContinue) {
+# Bei gepinntem Build irrelevant: das Image kommt dann nicht aus dem OSD-Katalog.
+if ($osPin) {
+    Write-HephDim 'OSD-Katalog-Prüfung übersprungen (Build gepinnt, Image-URL aus deploy.json).'
+} elseif (Get-Command -Name Get-OSDCloudOperatingSystems -ErrorAction SilentlyContinue) {
     try {
         Write-HephDim ('Prüfe "{0}" gegen Get-OSDCloudOperatingSystems ...' -f $osName)
         $osdNames = @(Get-OSDCloudOperatingSystems | ForEach-Object { [string]$_.Name } | Where-Object { $_ })
@@ -579,6 +609,7 @@ Write-Host $barR -ForegroundColor Red
 Write-Host ('   Gerät:       {0}' -f $Model) -ForegroundColor White
 Write-Host ('   Service Tag: {0}' -f $Serial) -ForegroundColor White
 Write-Host ('   Ziel-OS:     {0} ({1}, {2})' -f $osName, $cfg.OS.OSEdition, $langLabel) -ForegroundColor White
+if ($osPinBuild) { Write-Host ('   OS-Build:    {0} (fest gepinnt)' -f $osPinBuild) -ForegroundColor White }
 Write-Host ''
 Write-Host '   Die interne Disk wird UNWIDERRUFLICH gelöscht und Windows wird' -ForegroundColor Red
 Write-Host '   anschließend vollautomatisch neu installiert (ZTI, keine Rückfrage mehr).' -ForegroundColor Red
@@ -810,9 +841,60 @@ foreach ($sf in $staleFlags) {
     }
 }
 if (Test-Path $archiveDir) { Write-HephDim ('Status-Flags einer früheren Installation archiviert: {0}' -f $archiveDir) }
-Set-Step -StateDir $StateDir -Name 'step2_osinstall.started' -Detail ('{0}, Sprache {1}' -f $osName, $lang)
+$osStepDetail = '{0}, Sprache {1}' -f $osName, $lang
+if ($osPinBuild) { $osStepDetail = '{0} (Build {1}), Sprache {2}' -f $osName, $osPinBuild, $lang }
+Set-Step -StateDir $StateDir -Name 'step2_osinstall.started' -Detail $osStepDetail
 try {
-    Start-OSDCloud -OSName $osName -OSEdition $cfg.OS.OSEdition -OSActivation $cfg.OS.OSActivation -OSLanguage $lang -ZTI
+    if ($osPin) {
+        # Gepinnter Build: Start-OSDCloud im Parameter-Set "CustomImage" (-ImageFileUrl)
+        # - kein Katalog-Lookup, kein "Break" bei unbekanntem OSName. $Global:MyOSDCloud
+        # wird von Invoke-OSDCloud ZULETZT übernommen: OSEdition steuert dort die Wahl
+        # des Image-Index (Pro -> EditionId Professional), OSVersion + OSReleaseID
+        # lassen OSDCloud die ESD auf dem Stick unter OSDCloud\OS\ zwischenspeichern.
+        $pinImg = $osPin.Images.$lang
+        $relId  = $null
+        if ($osName -match '\d{2}H\d') { $relId = $Matches[0] }
+        $Global:MyOSDCloud = [ordered]@{
+            OSName        = $osName
+            OSVersion     = 'Windows 11'
+            OSReleaseID   = $relId
+            OSBuild       = $osPinBuild
+            OSEdition     = [string]$cfg.OS.OSEdition
+            OSActivation  = [string]$cfg.OS.OSActivation
+            OSLanguage    = $lang
+            ImageFileName = [string]$pinImg.FileName
+            ImageFileUrl  = [string]$pinImg.Url
+            OSImageIndex  = 0
+        }
+        # ESD schon auf dem Stick (früherer Lauf)? Dann von dort kopieren statt ~6 GB laden.
+        $cachedEsd = $null
+        if (Get-Command -Name Find-OSDCloudFile -ErrorAction SilentlyContinue) {
+            try {
+                $cachedEsd = Find-OSDCloudFile -Name ([string]$pinImg.FileName) -Path '\OSDCloud\OS\' |
+                    Where-Object { $_.Length -gt 3GB -and $_.FullName -notlike 'C:*' -and $_.FullName -notlike 'X:*' } |
+                    Sort-Object FullName | Select-Object -First 1
+            } catch { $cachedEsd = $null }
+        }
+        # Abgebrochener Download o.ä.: Stick-Kopie nur mit passendem SHA256 nehmen (~1 Min.).
+        if ($cachedEsd -and $pinImg.Sha256) {
+            Write-HephDim ('Prüfe SHA256 der ESD auf dem Stick: {0} ...' -f $cachedEsd.FullName)
+            $cachedHash = $null
+            try { $cachedHash = (Get-FileHash -Path $cachedEsd.FullName -Algorithm SHA256 -ErrorAction Stop).Hash } catch { }
+            if (-not $cachedHash -or $cachedHash -ne ([string]$pinImg.Sha256).ToUpperInvariant()) {
+                Write-HephWarn 'ESD auf dem Stick passt nicht zum SHA256 aus deploy.json - wird neu geladen.'
+                $cachedEsd = $null
+            }
+        }
+        if ($cachedEsd) {
+            $Global:MyOSDCloud.ImageFileItem = $cachedEsd
+            Write-HephOk ('ESD {0} liegt auf dem Stick: {1}' -f $osPinBuild, $cachedEsd.FullName)
+        } else {
+            Write-HephDim ('ESD {0} wird geladen: {1}' -f $osPinBuild, $pinImg.Url)
+        }
+        Start-OSDCloud -ImageFileUrl ([string]$pinImg.Url) -ZTI
+    } else {
+        Start-OSDCloud -OSName $osName -OSEdition $cfg.OS.OSEdition -OSActivation $cfg.OS.OSActivation -OSLanguage $lang -ZTI
+    }
 } catch {
     Write-HephErr ('Start-OSDCloud fehlgeschlagen: {0}' -f $_.Exception.Message)
     Write-HephResult -Success $false -Text 'Windows-Installation NICHT abgeschlossen.'
@@ -937,6 +1019,7 @@ if ($stagingOk) {
             Model             = $Model
             Technician        = $tech
             OSLanguage        = $lang
+            OSBuild           = $osPinBuild
             GroupTagPreselect = $groupTagPre
             WipeStartedUtc    = $wipeStartedUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
             StagedUtc         = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")

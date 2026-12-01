@@ -12,7 +12,7 @@
 
 ![Version](https://img.shields.io/badge/Version-1.3.2-2f2f2f?style=for-the-badge)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1-2f2f2f?style=for-the-badge&logo=powershell&logoColor=5391FE)
-![Windows](https://img.shields.io/badge/Windows%2011-25H2-2f2f2f?style=for-the-badge&logo=windows11&logoColor=0078D6)
+![Windows](https://img.shields.io/badge/Windows%2011-26H2-2f2f2f?style=for-the-badge&logo=windows11&logoColor=0078D6)
 ![OSDCloud](https://img.shields.io/badge/OSDCloud-WinPE-2f2f2f?style=for-the-badge&logoColor=orange)
 ![Join](https://img.shields.io/badge/Join-Hybrid%20Entra-2f2f2f?style=for-the-badge&logoColor=green)
 ![Secrets](https://img.shields.io/badge/Secrets-AES--256%20%2B%20PBKDF2--SHA256-2f2f2f?style=for-the-badge&logoColor=red)
@@ -33,7 +33,7 @@ kommen zur Laufzeit aus diesem Repo. *Der Stick ist nur noch der Hammer.*
 ├──╼ startnet.cmd ──▶ GitHub raw ──▶ boot/Start-Hephaistos.ps1
 │     ├─ EIN Eingabeblock: Techniker · Sprache · GroupTag · LOESCHEN · Passphrase
 │     ├─ Storage-Preflight: RAID/VMD ─▶ AHCI ─▶ BootNext ─▶ Wiederanlauf
-│     ├─ Start-OSDCloud -ZTI  ░░ WIPE ░░ + Windows 11 25H2
+│     ├─ Start-OSDCloud -ZTI  ░░ WIPE ░░ + Windows 11 26H2 (Build 26300.9974, fest gepinnt)
 │     └─ Staging nach C:\OSDCloud\HEPHAISTOS\ + Split-Key-Handoff
 │
 ├─[ OOBE / Specialize ]──╼ Autostart ──▶ oobe/Invoke-HephaistosOnboarding.ps1

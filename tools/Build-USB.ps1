@@ -16,7 +16,7 @@
     Nur Stick-Inhalte aktualisieren (ohne WinPE/USB neu zu bauen):
         ... -SkipUsbCreation
 .NOTES
-    HEPHAISTOS v1.3.2 - portiert/erweitert aus USB_ScriptTool Rev05 (Handoff §8).
+    HEPHAISTOS v1.3.3 - portiert/erweitert aus USB_ScriptTool Rev05 (Handoff §8).
     PowerShell 5.1. UTF-8 mit BOM.
 #>
 #Requires -RunAsAdministrator
@@ -28,7 +28,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Script:HephVersion = '1.3.2'
+$Script:HephVersion = '1.3.3'
 
 # --- Repo-Checkout + zentrale Config (RawBase kommt NUR aus deploy.json) ----
 $RepoRoot   = Split-Path -Parent $PSScriptRoot
@@ -93,7 +93,12 @@ if (-not $SkipUsbCreation) {
     Write-Host ('OSD-Modul: Version {0}' -f (Get-Module OSD).Version) -ForegroundColor Green
     Write-Host ''
 
-    # --- Schritt 2: 25H2-OSName gegen die OSD-Modulversion verifizieren (§4.2) -
+    # --- Schritt 2: OSName gegen die OSD-Modulversion verifizieren (§4.2) -----
+    # v1.3.3: Bei gepinntem Build (deploy.json -> OS.Pin) kommt das Image aus den
+    # dort hinterlegten ESD-URLs, nicht aus dem OSD-Katalog -> Pruefung entfaellt.
+    if ($Deploy.OS.Pin -and $Deploy.OS.Pin.OSBuild) {
+        Write-Host ('==> OS-Build fest gepinnt: {0} - OSD-Katalog-Pruefung entfaellt.' -f $Deploy.OS.Pin.OSBuild) -ForegroundColor Green
+    } else {
     Write-Host ('==> Verifikation: "{0}" gegen Get-OSDCloudOperatingSystems' -f $OSName) -ForegroundColor Cyan
     try {
         $osList = @(Get-OSDCloudOperatingSystems)
@@ -130,6 +135,7 @@ if (-not $SkipUsbCreation) {
         }
     } catch {
         Write-Host ('Verifikation nicht moeglich ({0}) - offener Punkt, auf Hardware pruefen.' -f $_.Exception.Message) -ForegroundColor Yellow
+    }
     }
     Write-Host ''
 

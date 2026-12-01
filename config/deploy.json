@@ -1,6 +1,30 @@
 {
-  "ConfigVersion": "2.0.0",
-  "OS": { "OSName": "Windows 11 25H2 x64", "OSEdition": "Pro", "OSActivation": "Retail" },
+  "ConfigVersion": "2.1.0",
+  "OS": {
+    "OSName": "Windows 11 26H2 x64",
+    "OSEdition": "Pro",
+    "OSActivation": "Retail",
+    "Pin": {
+      "OSBuild": "26300.9974",
+      "Images": {
+        "de-de": {
+          "FileName": "26300.9974.261109-1159.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_x64FRE_de-de.esd",
+          "Url": "http://dl.delivery.mp.microsoft.com/filestreamingservice/files/2be0ec57-8a1c-446d-b0dd-b7650b601ece/26300.9974.261109-1159.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_x64FRE_de-de.esd",
+          "Sha256": "1e9af469c01eafd5749753d03e50747a3732284c6fc6df7f7e5647eca3aaa546"
+        },
+        "fr-fr": {
+          "FileName": "26300.9974.261109-1159.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_x64FRE_fr-fr.esd",
+          "Url": "http://dl.delivery.mp.microsoft.com/filestreamingservice/files/4f89c6f2-9366-4a28-b694-77e666e68a12/26300.9974.261109-1159.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_x64FRE_fr-fr.esd",
+          "Sha256": "deb93975e1803d8de376b4dcc298cbd9dcdb1302ec6be625b729180e048fcf23"
+        },
+        "pl-pl": {
+          "FileName": "26300.9974.261109-1159.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_x64FRE_pl-pl.esd",
+          "Url": "http://dl.delivery.mp.microsoft.com/filestreamingservice/files/1413cd26-3030-43f7-bc99-6dbabff9a51b/26300.9974.261109-1159.26h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_x64FRE_pl-pl.esd",
+          "Sha256": "fcaeb139a4f29d3108bb56447fd16f20b15fcf6e3a30b5514c4719fea116ba65"
+        }
+      }
+    }
+  },
   "Languages": {
     "1": { "Label": "Deutsch (DE)",  "OSLanguage": "de-de", "GroupTag": "SLGDE" },
     "2": { "Label": "Francais (FR)", "OSLanguage": "fr-fr", "GroupTag": "SLGFR" },

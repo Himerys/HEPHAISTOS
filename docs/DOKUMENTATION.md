@@ -56,7 +56,7 @@ Abnahme ohne weitere Eingaben durch.
 | Versions-Drift | strukturell unvermeidbar | sichtbar gemacht (Versions-Banner) + eine Quelle |
 | Techniker-Eingaben | über den ganzen Ablauf verteilt | ein Block in WinPE (Name, Sprache, GroupTag, `LOESCHEN`, Passphrase) |
 | Storage-Modus RAID→AHCI | Risiko INACCESSIBLE_BOOT_DEVICE | Preflight **vor** der Installation, automatischer Wiederanlauf per UEFI-`BootNext` |
-| Windows-Installation | manuell im Setup-Assistenten | vollautomatisch (OSDCloud ZTI, Windows 11 25H2) |
+| Windows-Installation | manuell im Setup-Assistenten | vollautomatisch (OSDCloud ZTI, Windows 11 26H2, gepinnter Build) |
 | OOBE-Schritte | Shift+F10 + Menü | Autostart im Specialize-Pass des Windows-Setups |
 | Autopilot-Upload | PSGallery-Script, „warten und hoffen" | nativer Graph-REST-Import + Sync + Zuweisungs-Polling (beta) |
 | Abnahme | manuell gestartet | geplante Aufgabe nach der ersten Anmeldung (manuell weiterhin möglich) |
@@ -86,7 +86,7 @@ flowchart TD
     B2 -->|"nein (RAID/VMD)"| B3["Disks leeren → cctk --embsataraid=ahci<br/>→ BootNext → Neustart (Lauf 2)"]
     B3 --> B
     B2 -->|ja| B4["Team-Passphrase (sofort geprüft, nie ein Gate)"]
-    B4 --> B5["alte Status-Flags archivieren →<br/>Start-OSDCloud -ZTI (Wipe + Windows 11 25H2)"]
+    B4 --> B5["alte Status-Flags archivieren →<br/>Start-OSDCloud -ZTI (Wipe + Windows 11 26H2, gepinnter Build)"]
     B5 --> B6["Staging C:\\OSDCloud\\HEPHAISTOS\\ + Specialize-Hook<br/>+ Split-Key-Handoff → Neustart"]
     B6 --> C["Phase 2 — Specialize-Pass<br/>oobe.cmd /specialize (Autostart)"]
     C --> C0["geplante Aufgaben registrieren:<br/>HEPHAISTOS-AutoAbnahme + HEPHAISTOS-DeviceReady"]
@@ -105,7 +105,7 @@ Für Textumgebungen dieselbe Kette als ASCII:
 
 ```text
 Stick (WinPE) ──F12──▶ Phase 1: Eingabeblock → [RAID? Disks leeren → AHCI → BootNext → Lauf 2]
-                                → Passphrase → Flags archivieren → Wipe + 25H2 → Staging + Handoff → Reboot
+                                → Passphrase → Flags archivieren → Wipe + 26H2 → Staging + Handoff → Reboot
                         Phase 2: Specialize-Autostart → Tasks → BIOS → Hash-Import → Sync → Polling
                                  └──▶ OOBE → Autopilot-Provisioning (Hybrid Join) → DeviceReady-Karte
                         Phase 3: Anmeldung → Auto-Abnahme → Report (TXT/JSON/HTML/PDF/Teams) → Mail-Queue
@@ -219,7 +219,7 @@ Hier nur die technischen Eckpunkte.
 |---|---|
 | 0 | ADK + WinPE-Add-on vorhanden? (sonst Abbruch mit Anleitung) |
 | 1 | OSD-PowerShell-Modul installieren/laden |
-| 2 | `OS.OSName` gegen `Get-OSDCloudOperatingSystems` prüfen (komponentenweise: OSName-Präfix + jede Sprache + Aktivierung) |
+| 2 | Ohne `OS.Pin`: `OS.OSName` gegen `Get-OSDCloudOperatingSystems` prüfen (komponentenweise: OSName-Präfix + jede Sprache + Aktivierung); mit `OS.Pin` entfällt die Prüfung |
 | 3 | `New-OSDCloudTemplate -SetInputLocale de-de`, `New-OSDCloudWorkspace`, `Edit-OSDCloudWinPE -CloudDriver Dell,WiFi -StartURL <RawBase>/boot/Start-Hephaistos.ps1`, `New-OSDCloudUSB` |
 | 4 | Stick-Sync: Repo-Ordner `boot, lib, oobe, abnahme, send, config, docs` → `_HEPHAISTOS\Fallback\`; `START-ABNAHME.cmd` und `SEND-REPORTS.cmd` mit eingesetzter RawBase (ASCII) in den Stick-Root; Ordner `HEPHAISTOS-Secrets`, `Logs`, `HWID`, `_HEPHAISTOS\Tools` |
 | 5 | Abschluss-Checkliste (Secrets-Blob, CCTK-Pakete je `Bios.Packages`, Repo public) |
@@ -340,6 +340,9 @@ Reihenfolge im Code:
     `storage_mode.keep` bleibt, weil es in **diesem** Lauf gesetzt worden sein
     kann und in der OOBE gebraucht wird.
 11. **Installation:** `step2_osinstall.started` setzen, unmittelbar danach
+    Mit `OS.Pin` (ab v1.3.3): `$Global:MyOSDCloud` (OSEdition, OSLanguage,
+    ImageFileName/-Url, ggf. ImageFileItem der ESD auf dem Stick) +
+    `Start-OSDCloud -ImageFileUrl <Pin-URL> -ZTI`. Ohne `OS.Pin`:
     `Start-OSDCloud -OSName … -OSEdition … -OSActivation … -OSLanguage … -ZTI`.
 12. **Staging** nach `C:\OSDCloud\HEPHAISTOS\` (Inhalt: 2.4), inklusive
     **Specialize-Hook** (`Oobe.AutoLaunch`): echter XML-Merge in das von OSDCloud
@@ -553,11 +556,12 @@ Die feldgenaue Beschreibung beider Dateien steht in der
 [ANLEITUNG, Kapitel 5](ANLEITUNG.md#5-konfiguration). Ergänzend hier, **welche
 Komponente welchen Schlüssel liest**:
 
-### 6.1 `config/deploy.json` (ConfigVersion 2.0.0)
+### 6.1 `config/deploy.json` (ConfigVersion 2.1.0)
 
 | Schlüssel | gelesen von | Hinweis |
 |---|---|---|
-| `OS.OSName`, `OS.OSEdition`, `OS.OSActivation` | Boot (`Start-OSDCloud`, Soft-Check), Build-USB (Katalog-Check) | OSName bewusst in Kurzform (`Windows 11 25H2 x64`) |
+| `OS.OSName`, `OS.OSEdition`, `OS.OSActivation` | Boot (`Start-OSDCloud`, Soft-Check), Build-USB (Katalog-Check) | OSName bewusst in Kurzform (`Windows 11 26H2 x64`) |
+| `OS.Pin.OSBuild`, `OS.Pin.Images.<sprache>.FileName/Url/Sha256` | Boot (Validierung, Installation), Build-USB (überspringt den Katalog-Check) | fest gepinnter Build, nur von Hand anheben (ANLEITUNG 6.7) |
 | `Languages.<n>.Label/OSLanguage/GroupTag`, `DefaultLanguageKey` | Boot | GroupTag = Vorauswahl je Sprache |
 | `Bios.StorageMode` | Boot (Preflight) | Default `Ahci`; `Keep`/`None` = aus |
 | `Bios.DefaultPackage`, `Bios.Packages` | Boot (cctk für den Preflight), BIOS-Schritt, Build-USB (Checkliste) | längster Modell-Teilstring gewinnt |
@@ -843,7 +847,7 @@ HEPHAISTOS/
 |---|---|
 | Sprache/Runtime | PowerShell 5.1 (WinPE-/OOBE-kompatibel, kein PS7-Syntax), CMD-Launcher |
 | Encoding | .ps1 UTF-8 **mit** BOM (PS-5.1-Pflicht bei Umlauten); .cmd ASCII/CP850, CRLF |
-| Deployment-Basis | OSDCloud (OSD-Modul), Windows 11 25H2 (Build 26200), ZTI |
+| Deployment-Basis | OSDCloud (OSD-Modul), Windows 11 26H2 (Build 26300.9974 fest gepinnt über `OS.Pin`), ZTI |
 | Graph | App-Auth (client_credentials) für Import, Sync, Vorabprüfung und Polling (beta); delegiert (`Mail.Send`) für SEND-REPORTS |
 | Join-Modell | Hybrid Entra Join (unverändert) |
 | Qualitätssicherung | laut CHANGELOG: Parser-Validierung aller Scripts, Verbotslisten-Grep, Trockentests (Krypto, Netskope-Zweig, Check-Gate), adversariale Reviews vor den größeren Releases, CHANGELOG-Pflicht |
