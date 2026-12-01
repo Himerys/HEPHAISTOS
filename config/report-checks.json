@@ -19,7 +19,7 @@
     "av-roles": true,
     "company-portal": true,
     "windows-min-build": true,
-    "windows-activation": true,
+    "windows-activation": false,
     "pending-reboot": true,
     "driver-errors": true,
     "timezone-country": true,
