@@ -34,7 +34,7 @@ fehlendem Netz auf eine lokale Kopie zurück (gelbe Warnung mit Versionsangabe):
 USB-Stick (OSDCloud WinPE, statisch)
   └─ StartURL ──> GitHub raw ──> boot/Start-Hephaistos.ps1
                                    ├─ Technikername + Sprachauswahl + Bestätigung
-                                   └─ Start-OSDCloud -ZTI  (kompletter Wipe + Windows 11 25H2)
+                                   └─ Start-OSDCloud -ZTI  (kompletter Wipe + Windows 11 26H2, gepinnter Build)
 OOBE (Shift+F10)
   └─ C:\OSDCloud\HEPHAISTOS\oobe.cmd ──> GitHub raw ──> oobe/Invoke-HephaistosOnboarding.ps1
                                    ├─ BIOS-Konfiguration (CCTK vom Stick)
@@ -246,7 +246,7 @@ Der Stick bleibt während **aller** Phasen eingesteckt (Logs, State, CCTK, Secre
    diesem Umstell-Zyklus stammt (Einmal-Nonce) und **alle internen Disks
    nachweislich leer sind** — sonst wird ganz normal gefragt.
 5. Danach läuft alles automatisch: `Start-OSDCloud -ZTI` installiert
-   **Windows 11 25H2** in der gewählten Sprache (ESD-Download, je nach Netz ca.
+   **Windows 11 26H2** (fest gepinnter Build aus `OS.Pin`) in der gewählten Sprache (ESD-Download, je nach Netz ca.
    20–40 Minuten). Anschließend staged das Script `C:\OSDCloud\HEPHAISTOS\`
    (oobe.cmd, Repo-Spiegel, Gerätedaten) und schreibt den
    **Split-Key-Handoff**: die in Schritt 3 entsperrten Zugänge, verschlüsselt
@@ -471,7 +471,8 @@ auf GitHub wirken sofort auf alle Sticks. Offline greift der Stick-Spiegel
 
 | Feld | Bedeutung |
 |---|---|
-| `OS.OSName` / `OSEdition` / `OSActivation` | Zielimage für OSDCloud: `Windows 11 25H2 x64`, `Pro`, `Retail`. Der exakte OSName-String muss vom installierten OSD-Modul gelistet sein (Warnung in WinPE bzw. Build-USB bei Abweichung). |
+| `OS.OSName` / `OSEdition` / `OSActivation` | Zielimage für OSDCloud: `Windows 11 26H2 x64`, `Pro`, `Retail`. Ohne `OS.Pin` muss der OSName-String vom installierten OSD-Modul gelistet sein (Warnung in WinPE bzw. Build-USB bei Abweichung). |
+| `OS.Pin.OSBuild` / `OS.Pin.Images.<sprache>` | **Fest gepinnter Build** (ab v1.3.3), aktuell `26300.9974`. Je Sprache `FileName`, `Url`, `Sha256` der Microsoft-ESD. Ist `OS.Pin` gesetzt, lädt WinPE genau diese ESD, egal welches OSD-Modul auf dem Stick ist. Fehlt `OS.Pin`, bestimmt der OSD-Katalog den Build. Anheben: siehe [6.7](#67-os-build-anheben-ospin). |
 | `Languages` / `DefaultLanguageKey` | Sprachmenü der WinPE-Phase (1=DE Default, 2=FR, 3=PL); je Sprache optional `GroupTag` als Vorauswahl (ab v1.1.0) |
 | `Bios.StorageMode` | Ziel-Storage-Modus, Default `Ahci` — wird VOR der Installation in WinPE geprüft/gesetzt; `Keep` = Preflight aus (ab v1.1.0, siehe [2.5](#25-cctk-und-vc-runtime-auf-den-stick-kopieren-manuell)) |
 | `Bios.DefaultPackage` / `Bios.Packages` | Standard- bzw. modell-spezifische CCTK-Paketordner unter `_HEPHAISTOS\Tools\` (ab v1.1.0, siehe [2.5](#25-cctk-und-vc-runtime-auf-den-stick-kopieren-manuell)) |
@@ -657,14 +658,43 @@ Eine Phase konnte GitHub nicht erreichen und nutzt die lokale Kopie (Stick bzw.
 veraltet sein — die Warnung nennt den Stand. Netzwerk prüfen; Stick-Spiegel bei
 Gelegenheit mit `Build-USB.ps1 -SkipUsbCreation` aktualisieren.
 
-### 6.7 WinPE: Warnung „OSName nicht in der Liste"
+### 6.7 OS-Build anheben (`OS.Pin`)
 
-`Get-OSDCloudOperatingSystems` kennt den in `deploy.json` konfigurierten
+Der Build ändert sich nur, wenn du ihn in `config/deploy.json` anhebst. Ein
+neues OSD-Modul oder ein neu gebauter Stick ändert ihn **nicht**.
+
+1. Aktuellen Microsoft-Katalog holen (Admin-PC, PowerShell 5.1 oder 7):
+   ```powershell
+   $body = @{ Products = 'PN=Windows.Products.Cab.amd64&V=0.0.0.0'; DeviceAttributes = 'DUScan=1;OSVersion=10.0.26100.1' } | ConvertTo-Json -Compress
+   $r = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $body -Uri 'https://fe3.delivery.mp.microsoft.com/UpdateMetadataService/updates/search/v1/bydeviceinfo'
+   $cab = @($r)[0].FileLocations | Where-Object FileName -eq 'products.cab'
+   Invoke-WebRequest $cab.Url -OutFile "$env:TEMP\products.cab" -UseBasicParsing
+   New-Item "$env:TEMP\mct" -ItemType Directory -Force | Out-Null
+   expand.exe "$env:TEMP\products.cab" -F:* "$env:TEMP\mct" | Out-Null
+   $x = [xml](Get-Content (Get-ChildItem "$env:TEMP\mct" | Select-Object -First 1).FullName -Raw -Encoding UTF8)
+   $x.SelectNodes('//File') | Where-Object { $_.Architecture -eq 'x64' -and $_.Edition -eq 'Professional' -and $_.LanguageCode -in 'de-de','fr-fr','pl-pl' } |
+       Select-Object LanguageCode, FileName, FilePath, Sha256 | Format-List
+   ```
+   Alternativ: `Get-OSDCloudOperatingSystems` eines neueren OSD-Moduls, Feld `Url`.
+2. In `deploy.json` `OS.Pin.OSBuild` und für **jede** Sprache `FileName`, `Url`
+   (= `FilePath`) und `Sha256` ersetzen. Passt bei einer Sprache der `FileName`
+   nicht zum `OSBuild`, bricht WinPE vor dem Wipe ab.
+3. Bei einem neuen Feature-Update (z. B. 27H2) auch `OS.OSName` und ggf.
+   `MinBuild` anpassen.
+4. Auf einem Branch mit `SLGTEST` einmal komplett durchlaufen lassen, dann mergen.
+   Alle Sticks nutzen danach den neuen Build, ohne Neubau.
+
+Liegt die ESD schon auf dem Stick (`OSDCloud\OS\Windows 11 26H2\`, von einem
+früheren Lauf), kopiert WinPE sie von dort statt rund 6 GB zu laden.
+
+### 6.8 WinPE: Warnung „OSName nicht in der Liste"
+
+Nur ohne `OS.Pin`. `Get-OSDCloudOperatingSystems` kennt den in `deploy.json` konfigurierten
 `OS.OSName`-String nicht (z. B. nach OSD-Modul-Update oder Tippfehler). Die Warnung
 zeigt die nächstliegenden gelisteten Namen. Entweder abbrechen und `deploy.json`
 auf den tatsächlich gelisteten String korrigieren, oder bewusst bestätigen.
 
-### 6.8 „Stick nicht gefunden"
+### 6.9 „Stick nicht gefunden"
 
 Wird der Stick (Marker-Ordner `_HEPHAISTOS`) zur Laufzeit nicht gefunden, landen
 Logs/State ersatzweise unter `C:\OSDCloud\HEPHAISTOS\Logs\<ServiceTag>` (gelbe
@@ -791,9 +821,10 @@ Flotteneinsatz auf einem Testgerät (GroupTag `SLGTEST`) abzuhaken:
       nach Reboot verifizieren (inkl. gesetztem Admin-Passwort).
 - [ ] **WinPE-Treiber:** OSDCloud-WinPE (`-CloudDriver Dell,WiFi`) auf der
       Zielhardware — NVMe/Storage, Tastatur und speziell **WLAN** funktionieren.
-- [ ] **25H2-OSName:** `Get-OSDCloudOperatingSystems` listet den String
-      `Windows 11 25H2 x64` der installierten OSD-Modulversion exakt; sonst
-      `deploy.json` anpassen.
+- [ ] **OS-Pin (v1.3.3):** `Start-OSDCloud -ImageFileUrl … -ZTI` mit
+      `$Global:MyOSDCloud` installiert wirklich Build 26300.9974 Pro in der
+      gewählten Sprache (`winver`), ohne Rückfrage nach dem Image-Index; der
+      zweite Lauf nimmt die ESD vom Stick.
 - [ ] **Start-OSDCloud-Reboot-Verhalten:** Kehrt `Start-OSDCloud -ZTI` wie erwartet
       zum Script zurück (Staging läuft), oder rebootet es selbst? Im zweiten Fall
       muss das Staging in SetupComplete verlagert werden.

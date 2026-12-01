@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## 1.3.3 (2026-12-01) — Windows-Build fest pinnen (26H2 → 26300.9974)
+
+### Neu
+
+- **Fester OS-Build über `deploy.json` → `OS.Pin`:** Bisher bestimmte der
+  Katalog des OSD-Moduls auf dem Stick den Windows-Build. Ein neueres Modul
+  brachte also einen neueren Build, und unterschiedlich alte Sticks
+  installierten unterschiedliche Builds. Jetzt stehen Build und ESD-URLs
+  (je Sprache `FileName`, `Url`, `Sha256` aus Microsofts `products.cab`) in
+  `deploy.json`. WinPE ruft dann `Start-OSDCloud -ImageFileUrl … -ZTI` auf und
+  übergibt Edition, Sprache und Dateiname über `$Global:MyOSDCloud`. Der Build
+  ändert sich nur, wenn ein Admin ihn in `deploy.json` anhebt (ANLEITUNG 6.7).
+- **Aktueller Pin:** Windows 11 26H2 Pro, Build **26300.9974**
+  (`26300.9974.261109-1159`), DE/FR/PL Retail.
+- WinPE prüft den Pin vor dem Wipe: Fehlt für eine Sprache `FileName`/`Url`
+  oder passt der Dateiname nicht zum `OSBuild`, bricht es ohne Änderung ab.
+- Liegt die ESD schon auf dem Stick (`OSDCloud\OS\`), wird sie von dort
+  kopiert statt erneut geladen.
+- Warnblock, Status-Flag `step2_osinstall.started` und `install.json` nennen
+  den gepinnten Build.
+- Der OSD-Katalog-Check (WinPE und Build-USB) entfällt bei gesetztem Pin.
+  Ohne `OS.Pin` verhält sich alles wie in 1.3.2.
+
+### Noch auf Hardware zu prüfen
+
+- Kompletter `SLGTEST`-Lauf: `winver` zeigt 26300.9974 Pro in der gewählten
+  Sprache, kein Rückfrage-Menü für den Image-Index, zweiter Lauf nimmt die ESD
+  vom Stick.
 ## 1.3.2 (2026-10-22) — Review-Fixes: Secrets, Status-Flags, Autopilot
 
 Ergebnis einer Code-Review von v1.3.1. Keine neuen Berechtigungen, keine
